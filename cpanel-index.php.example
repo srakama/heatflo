@@ -1,0 +1,27 @@
+<?php
+/**
+ * cPanel alternative deployment — use when you CANNOT set document root to /public
+ *
+ * 1. Upload the full Laravel project to e.g. /home/USERNAME/heatflo
+ * 2. Copy ALL files from public/ into public_html/
+ * 3. Rename this file to index.php in public_html (replace the copied index.php)
+ * 4. Update HEATFLO_ROOT below to your project path
+ */
+
+define('HEATFLO_ROOT', '/home/USERNAME/heatflo');
+
+if (file_exists($maintenance = HEATFLO_ROOT.'/storage/framework/maintenance.php')) {
+    require $maintenance;
+}
+
+require HEATFLO_ROOT.'/vendor/autoload.php';
+
+$app = require_once HEATFLO_ROOT.'/bootstrap/app.php';
+
+$kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
+
+$response = $kernel->handle(
+    $request = Illuminate\Http\Request::capture()
+)->send();
+
+$kernel->terminate($request, $response);

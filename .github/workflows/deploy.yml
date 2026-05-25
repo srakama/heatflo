@@ -1,0 +1,59 @@
+name: Deploy to cPanel via SSH
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.1'
+
+      - name: Install Composer dependencies
+        run: composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
+
+      - name: Build frontend (optional)
+        run: |
+          if [ -f package.json ]; then
+            npm ci
+            npm run build || true
+          fi
+
+      - name: Archive build
+        run: zip -r repo.zip . -x .git/* node_modules/* .github/* || true
+
+      - name: Copy files to server via SCP
+        uses: appleboy/scp-action@master
+        with:
+          host: ${{ secrets.CPANEL_HOST }}
+          username: ${{ secrets.CPANEL_USER }}
+          port: ${{ secrets.CPANEL_PORT || '22' }}
+          key: ${{ secrets.CPANEL_SSH_KEY }}
+          passphrase: ${{ secrets.CPANEL_SSH_PASSPHRASE }}
+          source: repo.zip
+          target: ${{ secrets.CPANEL_TARGET }}
+
+      - name: Unpack and deploy on server
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.CPANEL_HOST }}
+          username: ${{ secrets.CPANEL_USER }}
+          port: ${{ secrets.CPANEL_PORT || '22' }}
+          key: ${{ secrets.CPANEL_SSH_KEY }}
+          passphrase: ${{ secrets.CPANEL_SSH_PASSPHRASE }}
+          script: |
+            set -e
+            cd ${{ secrets.CPANEL_TARGET }}
+            unzip -o repo.zip -d .
+            rm -f repo.zip
+            # ensure deploy script is executable
+            chmod +x deploy-single.sh || true
+            # run deploy helper (no migrations by default)
+            bash deploy-single.sh
